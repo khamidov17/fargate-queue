@@ -2,6 +2,28 @@
 
 Run these commands from the repository root with an operator identity authorized to provision the resources. AWS charges accrue as soon as resources are created. The application uses two availability zones. Staging shares a NAT gateway and runs one API and one worker. Production uses a NAT per zone, two replicas of each service, Multi-AZ PostgreSQL and a Redis replica with automatic failover.
 
+## Verify the configuration without an AWS account
+
+From the checkout, install Terraform 1.10 or later in the supported 1.x series and run:
+
+```bash
+terraform fmt -recursive -check infra
+terraform -chdir=infra init -backend=false
+terraform -chdir=infra validate
+terraform -chdir=infra test
+```
+
+Initialization downloads the pinned provider using the checked-in lockfile. The two test plans use a mock AWS provider. They assert staging capacity, encrypted PostgreSQL storage and Redis TLS, plus production task redundancy, multi-AZ database settings, deletion protection and cache failover. These checks run on GitHub. A real account is needed to test IAM authorization, regional capacity, certificate ownership, network reachability, actual failover, and delivery of alert emails. [Test assertions](tests/environments.tftest.hcl) · [Staging acceptance drill](../docs/aws-drill.md)
+
+| Deployment decision | Implementation and AWS reference |
+| --- | --- |
+| Fargate task networking and load balancing | Tasks use `awsvpc` and the ALB registers IP targets. [ECS load balancing](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-load-balancing.html) |
+| GitHub release identity | The role trust policy checks both the OIDC audience and the repository environment subject. [IAM OIDC role configuration](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html) |
+| Database credentials | RDS manages the password in Secrets Manager. Replace running tasks after rotation so they receive the current value. [RDS integration](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html) · [ECS secret injection](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-secrets-manager.html) |
+| Redis failover | Production configures a replica and automatic failover across availability zones. [ElastiCache Multi-AZ](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/AutoFailover.html) |
+| Alert delivery | AMP addresses a standard SNS topic using its ARN and the configured SigV4 region. Verify receipt using the drill. [AMP SNS receiver](https://docs.aws.amazon.com/prometheus/latest/userguide/AMP-alertmanager-receiver-config.html) |
+| Removing reports | The staging teardown deletes all object versions and delete markers before removing the versioned bucket. [S3 object versions](https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeletingObjectVersions.html) |
+
 ## Account prerequisites
 
 - Terraform 1.10+, AWS CLI v2, Docker, Git, jq and an AWS account in a region with two available zones.
