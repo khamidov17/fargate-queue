@@ -1,0 +1,154 @@
+{
+    "metrics": {
+        "checks": {
+            "passes": 37835,
+            "fails": 0,
+            "value": 1
+        },
+        "http_req_duration{expected_response:true}": {
+            "med": 171.74277949999998,
+            "p(95)": 239.2647064,
+            "p(99)": 277.32090632000006,
+            "max": 363.498459,
+            "avg": 147.49925206743768
+        },
+        "http_req_blocked": {
+            "med": 0.003305,
+            "p(95)": 0.005248,
+            "p(99)": 16.217854930000126,
+            "max": 38.331503,
+            "avg": 0.2993905476077335
+        },
+        "http_reqs": {
+            "count": 37872,
+            "rate": 1226.257082837452
+        },
+        "data_sent": {
+            "rate": 136627.09559560454,
+            "count": 4219622
+        },
+        "result_poll_errors": {
+            "passes": 0,
+            "fails": 37835,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "http_req_duration": {
+            "p(99)": 277.32090632000006,
+            "max": 363.498459,
+            "avg": 147.49925206743768,
+            "med": 171.74277949999998,
+            "p(95)": 239.2647064
+        },
+        "vus_max": {
+            "value": 500,
+            "min": 500,
+            "max": 500
+        },
+        "iterations": {
+            "count": 37835,
+            "rate": 1225.0590602332857
+        },
+        "iteration_duration": {
+            "avg": 398.438932335848,
+            "med": 422.338183,
+            "p(95)": 490.25184249999995,
+            "p(99)": 537.7689010999997,
+            "max": 631.824496
+        },
+        "data_received": {
+            "count": 16521392,
+            "rate": 534945.9748187055
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 16.06198306000005,
+            "max": 34.024275,
+            "avg": 0.2929161271123786
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "max": 0
+        },
+        "http_req_receiving": {
+            "avg": 0.8715616809252195,
+            "med": 0.3827435,
+            "p(95)": 3.1505953499999926,
+            "p(99)": 6.697117900000004,
+            "max": 82.655018
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 37872,
+            "value": 0
+        },
+        "vus": {
+            "value": 500,
+            "min": 500,
+            "max": 500
+        },
+        "http_req_waiting": {
+            "avg": 146.59550558151074,
+            "med": 171.1168475,
+            "p(95)": 238.88952819999997,
+            "p(99)": 276.3051799700001,
+            "max": 362.556471
+        },
+        "result_poll_ms": {
+            "max": 363.498459,
+            "avg": 147.64180536445087,
+            "med": 171.839215,
+            "p(95)": 239.27111579999993,
+            "p(99)": 277.34447827999975,
+            "thresholds": {
+                "p(95)<1000": false
+            }
+        },
+        "http_req_sending": {
+            "med": 0.008012,
+            "p(95)": 0.020793249999999985,
+            "p(99)": 0.6878072600000025,
+            "max": 8.88887,
+            "avg": 0.032184805001055534
+        }
+    },
+    "setup_data": [
+        "bd6c7e95-8634-495c-86c5-dd59e9328d4e",
+        "a00a9b1f-b5cb-4477-bfd7-960aa551d05c",
+        "fd48b30e-9424-4281-bbb9-04e6893b0005",
+        "36e39c25-9d9d-40ec-bd1d-99ac19d7d3be",
+        "db2a2544-e110-43e3-a326-8e0bb519be9f",
+        "2c2bae14-6432-43dc-9d34-369146decbd5",
+        "be0ecd28-8d98-4b67-9ee8-987af1b22937",
+        "4e4e6418-bb7f-4ae6-987a-7a87f06d5e0b",
+        "f0c89286-db5c-4efe-bdba-66e2998e1f39",
+        "c2059c74-4ebc-4292-9935-6661165af189",
+        "18b972d0-99ca-4960-b3e2-df8b7ca9ba6c",
+        "7b7a769c-f865-4c0d-a2db-4b8e84a8b445",
+        "97a698a1-8c7f-46ed-83fb-6b0efc052628",
+        "1f18e71f-e10d-4e42-84a9-5392b522f2c5",
+        "8dfc2bfd-eab6-43eb-babd-74ac76f54997",
+        "9da262e8-fac7-4f53-84cc-446b9d56173d"
+    ],
+    "root_group": {
+        "checks": {
+            "read expected completed job": {
+                "id": "92595b2bd8f0c4dce8b03837e11a5069",
+                "passes": 37835,
+                "fails": 0,
+                "name": "read expected completed job",
+                "path": "::read expected completed job"
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {}
+    }
+}

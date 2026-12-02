@@ -15,7 +15,7 @@ flowchart TD
   AMP --> SNS[Email alerts via SNS]
 ```
 
-In a [500-user local k6 run](load/RESULTS.md), caching completed reports cut p95 from 572 ms to 473 ms. Both trials returned valid results for every measured read. The experiment measures repeated reads of warm reports on one host.
+In a [500-user local k6 run](load/RESULTS.md), caching completed reports cut p95 from 572 ms to 473 ms. Both trials returned valid results for every measured read. A [GitHub-hosted repeat](https://github.com/khamidov17/fargate-queue/actions/runs/46937868958) recorded 414 ms and 239 ms p95 with zero invalid responses across 66,676 reads. Both experiments measure repeated reads of warm reports on one host.
 
 The [release workflow](.github/workflows/deploy.yml) runs a real job after deploying to staging. A version tag promotes the image digest from the successful staging run for that commit. If the job fails after rollout, the release script restores the previous API and worker revisions.
 
