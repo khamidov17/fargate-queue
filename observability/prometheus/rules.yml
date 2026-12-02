@@ -30,3 +30,23 @@ groups:
         annotations:
           summary: No queue depth samples for this workspace
           description: Check API tasks, collector logs, remote write permissions and workspace availability.
+      - alert: QueueWorkerRetries
+        expr: max by (environment) (queue_jobs_retried_15m) >= 5
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: At least five distinct jobs retried in the last 15 minutes
+          description: Inspect worker exceptions, task restarts, S3 access, and database connection pressure.
+      - alert: QueueWorkerTerminalFailure
+        expr: max by (environment) (queue_jobs_failed_15m) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: A job exhausted its retry budget in the last 15 minutes
+          description: Inspect failed jobs and worker logs by job ID. Resolve the underlying error before resubmitting.
+      - alert: QueueOldestPendingJob
+        expr: max by (environment) (queue_oldest_pending_age_seconds) > 120
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: The oldest pending job is over two minutes old
+          description: Check worker availability and claim throughput. Inspect scheduled retry delays and task restarts.

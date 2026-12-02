@@ -20,6 +20,14 @@ CREATE TABLE IF NOT EXISTS jobs (
     result jsonb
 );
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS traceparent text;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS last_retry_at timestamptz;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS failed_at timestamptz;
+CREATE INDEX IF NOT EXISTS jobs_retry_time ON jobs(last_retry_at) WHERE last_retry_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS jobs_failure_time ON jobs(failed_at) WHERE failed_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS jobs_pending_age ON jobs(created_at) WHERE status='pending';
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS idempotency_key text;
+CREATE UNIQUE INDEX IF NOT EXISTS jobs_idempotency ON jobs(idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS jobs_available ON jobs(available_at, created_at)
     WHERE status IN ('pending', 'running');
 """

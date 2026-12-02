@@ -1,0 +1,146 @@
+{
+    "root_group": {
+        "groups": {},
+        "checks": {
+                "job completed with correct text analysis": {
+                    "name": "job completed with correct text analysis",
+                    "path": "::job completed with correct text analysis",
+                    "id": "dc788a88a4875884ce5f14e5bd003039",
+                    "passes": 1000,
+                    "fails": 0
+                }
+            },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "metrics": {
+        "iterations": {
+            "count": 1000,
+            "rate": 90.57563670257039
+        },
+        "checks": {
+            "passes": 1000,
+            "fails": 0,
+            "value": 1
+        },
+        "vus_max": {
+            "max": 20,
+            "value": 20,
+            "min": 20
+        },
+        "http_req_connecting": {
+            "avg": 0.002211829545454545,
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "max": 3.601123
+        },
+        "http_req_sending": {
+            "max": 4.353325,
+            "avg": 0.023043899944567584,
+            "med": 0.0118775,
+            "p(95)": 0.04520789999999996,
+            "p(99)": 0.1081276299999999
+        },
+        "submit_to_completion_ms": {
+            "avg": 218.402,
+            "med": 234,
+            "p(95)": 280,
+            "p(99)": 321,
+            "max": 335,
+            "thresholds": {
+                "p(95)<5000": false
+            }
+        },
+        "http_req_duration{expected_response:true}": {
+            "med": 15.0940945,
+            "p(95)": 32.4467869,
+            "p(99)": 52.28576157999991,
+            "max": 61.440876,
+            "avg": 15.589826590909102
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "max": 0
+        },
+        "vus": {
+            "value": 1,
+            "min": 1,
+            "max": 20
+        },
+        "completed_jobs": {
+            "count": 1000,
+            "rate": 90.57563670257039,
+            "thresholds": {
+                "count==1000": false
+            }
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 3608,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "http_req_waiting": {
+            "max": 60.531489,
+            "avg": 14.74328896341467,
+            "med": 14.266259999999999,
+            "p(95)": 30.119929899999985,
+            "p(99)": 49.88876280999994
+        },
+        "lifecycle_failures": {
+            "passes": 0,
+            "fails": 1000,
+            "thresholds": {
+                "rate==0": false
+            },
+            "value": 0
+        },
+        "http_req_duration": {
+            "max": 61.440876,
+            "avg": 15.589826590909102,
+            "med": 15.0940945,
+            "p(95)": 32.4467869,
+            "p(99)": 52.28576157999991
+        },
+        "data_received": {
+            "count": 898808,
+            "rate": 81410.1068733639
+        },
+        "data_sent": {
+            "count": 542896,
+            "rate": 49173.15086327866
+        },
+        "http_req_receiving": {
+            "avg": 0.8234937275498876,
+            "med": 0.6955225,
+            "p(95)": 1.917691699999998,
+            "p(99)": 2.773789019999999,
+            "max": 38.366115
+        },
+        "http_reqs": {
+            "count": 3608,
+            "rate": 326.796897222874
+        },
+        "http_req_blocked": {
+            "p(99)": 0.050344929999998886,
+            "max": 3.696007,
+            "avg": 0.01056322117516628,
+            "med": 0.00334,
+            "p(95)": 0.008067099999999994
+        },
+        "iteration_duration": {
+            "p(99)": 320.69196045999996,
+            "max": 338.373705,
+            "avg": 218.4652841420001,
+            "med": 234.032146,
+            "p(95)": 280.50134364999997
+        }
+    }
+}

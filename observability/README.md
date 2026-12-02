@@ -7,7 +7,7 @@ docker compose -f docker-compose.yml -f observability/compose.yaml up -d --build
 curl -s -H 'Content-Type: application/json' -d '{"text":"ship the queue"}' http://localhost:8080/jobs
 ```
 
-Open [Queue operations](http://localhost:3000/d/queue-operations) to see the HTTP 5xx fraction, p95 API duration, pending jobs, and requests per second. Grafana allows local read-only access. [Prometheus alerts](http://localhost:9090/alerts) shows rule evaluation. Generate traffic for a minute to populate the rate graphs. With zero requests the error fraction and p95 are undefined.
+Open [Queue operations](http://localhost:3000/d/queue-operations) to see the HTTP 5xx fraction, p95 API duration, pending jobs, requests per second, pending age and recent worker outcomes. Grafana allows local read-only access. [Prometheus alerts](http://localhost:9090/alerts) shows rule evaluation. Generate traffic for a minute to populate the rate graphs. With zero requests the error fraction and p95 are undefined.
 
 The API emits counters and cumulative histogram buckets under stable route names. Each API replica queries PostgreSQL for the same count of pending jobs. The dashboard takes the maximum across replicas so a rollout cannot double the backlog. The API omits health checks and scrapes from user request metrics.
 
@@ -16,7 +16,12 @@ The API emits counters and cumulative histogram buckets under stable route names
 | Error rate | More than 2% HTTP 5xx over 5 minutes with at least 50 requests, sustained for 5 minutes | API logs, target health and DB connectivity |
 | Latency | p95 over 500 ms sustained for 5 minutes | RDS connections and query time, task CPU, cache availability |
 | Backlog | More than 100 pending jobs for 5 minutes | Worker task count, logs and storage access |
+| Worker retries | At least 5 distinct jobs started a retry in the last 15 minutes, sustained for 2 minutes | Worker exceptions, lease expiry, S3 and RDS |
+| Terminal failure | At least one job exhausted its attempts in the last 15 minutes | Match failed job IDs to worker logs and inspect storage permissions |
+| Oldest pending | Over 120 seconds since the oldest pending job was submitted, sustained for 2 minutes | Worker availability, backoff and claim throughput |
 | Missing data | No queue depth for 5 minutes, sustained for another minute | API availability, collector logs and AMP write permissions |
+
+The worker timestamps retries and terminal failures in the same PostgreSQL updates that claim or finish a job. A recovered expired lease counts as a retry when processing starts again. Each job counts once per 15-minute window even if it retries twice. Old jobs created before this migration acquire timestamps on their next retry or failure. The API reads one snapshot per scrape and uses indexed window lookups. Backlog and oldest age include jobs in retry backoff. The age is zero for an empty pending queue.
 
 ## AWS
 
@@ -45,6 +50,6 @@ cd observability/prometheus
 docker run --rm -v "$PWD:/checks:ro" -w /checks --entrypoint /bin/promtool prom/prometheus:v3.3.1 test rules tests.yml
 ```
 
-The fixtures simulate persistent errors, slow requests, a backlog reported by two replicas and a lost scrape target. The local stack evaluates alerts in Prometheus. External paging requires a configured receiver.
+The fixtures simulate persistent errors, slow requests, duplicate replica observations, a lost scrape target, worker retries, exhausted attempts, and a queue aging past its wait threshold. The local stack evaluates alerts in Prometheus. External paging requires a configured receiver.
 
-For the local integration check, Grafana 11.6.3, Prometheus 3.3.1, and Collector 0.123.1 ran as native processes using the provisioned files with local paths and ports. A fixture exposed a queue depth of three. Grafana returned all four dashboard panels through its API, and a data-source query returned the value three with the local environment label. The four alert conditions passed the Prometheus rule fixtures. This check exercised the monitoring path independently of AWS.
+For the local integration check, Grafana 11.6.3, Prometheus 3.3.1, and Collector 0.123.1 ran as native processes using the provisioned files with local paths and ports. A fixture exposed a queue depth of three. A Grafana data-source query returned the value three with the local environment label. All seven alert conditions passed the Prometheus rule fixtures. This check exercised the monitoring path independently of AWS.

@@ -33,6 +33,14 @@ jobs:
       - run: python -m unittest discover -s scripts -p 'test_*.py' -v
       - run: docker compose up --build --wait --wait-timeout 120
       - run: python scripts/smoke.py
+      - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: 1.2.3
+      - name: Exercise concurrent job submission and completion
+        run: k6 run load/lifecycle.js
+        env:
+          VUS: '5'
+          JOBS: '25'
       - if: failure()
         run: docker compose logs --no-color --tail=150
       - if: always()
@@ -52,9 +60,27 @@ jobs:
             terraform -chdir="$directory" init -backend=false -input=false
             terraform -chdir="$directory" validate
           done < <(find infra -type f -name '*.tf' -printf '%h\n' | sort -u)
+      - name: Test staging and production plans with a mock AWS provider
+        run: terraform -chdir=infra test
   alert-rules:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - working-directory: observability/prometheus
         run: docker run --rm --entrypoint /bin/promtool -v "$PWD:/checks:ro" -w /checks prom/prometheus:v3.3.1 test rules tests.yml
+  failure-drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql redis-server
+          pip install -r requirements.txt
+      - name: Kill an active worker and interrupt Redis
+        run: |
+          export PG_BINDIR="$(find /usr/lib/postgresql -name initdb -printf '%h\n' | sort -V | tail -1)"
+          python scripts/drill.py

@@ -142,6 +142,81 @@
           }
         }
       ]
+    },
+    {
+      "id": 5,
+      "title": "Oldest pending job",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(queue_oldest_pending_age_seconds)",
+          "legendFormat": "age",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Worker outcomes (last 15 minutes)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(queue_jobs_retried_15m)",
+          "legendFormat": "jobs retried",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "max(queue_jobs_failed_15m)",
+          "legendFormat": "jobs failed",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ]
     }
   ],
   "templating": {

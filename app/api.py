@@ -3,9 +3,10 @@ import hmac
 import json
 import os
 from contextlib import asynccontextmanager
+from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg import Error as DatabaseError
@@ -20,6 +21,15 @@ from .common import configure_tracing, open_pool
 
 requests = Counter("queue_http_requests_total", "API responses", ["method", "route", "status"])
 duration = Histogram("queue_http_request_duration_seconds", "API duration", ["method", "route"])
+oldest_pending = Gauge("queue_oldest_pending_age_seconds", "Age since submission of the oldest pending job")
+recent_retries = Gauge("queue_jobs_retried_15m", "Distinct jobs starting a retry in the past 15 minutes")
+recent_failures = Gauge("queue_jobs_failed_15m", "Jobs entering terminal failure in the past 15 minutes")
+QUEUE_SNAPSHOT = """
+SELECT count(*), COALESCE(EXTRACT(EPOCH FROM now()-min(created_at)), 0),
+       (SELECT count(*) FROM jobs WHERE last_retry_at > now()-interval '15 minutes'),
+       (SELECT count(*) FROM jobs WHERE failed_at > now()-interval '15 minutes')
+FROM jobs WHERE status='pending'
+"""
 depth = Gauge("queue_depth", "Jobs awaiting their first or next processing attempt")
 
 
@@ -107,22 +117,39 @@ async def ready():
 @app.get("/metrics")
 async def metrics():
     async with app.state.pool.connection() as conn:
-        row = await (await conn.execute("SELECT count(*) FROM jobs WHERE status='pending'")).fetchone()
+        row = await (await conn.execute(QUEUE_SNAPSHOT)).fetchone()
     depth.set(row[0])
+    oldest_pending.set(row[1])
+    recent_retries.set(row[2])
+    recent_failures.set(row[3])
     return Response(content=generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
 
 
 @app.post("/jobs", status_code=202)
-async def submit(data: JobRequest):
+async def submit(
+    data: JobRequest,
+    idempotency_key: Annotated[
+        str | None, Header(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+    ] = None,
+):
     job_id = uuid4()
     with trace.get_tracer(__name__).start_as_current_span("job.enqueue", kind=trace.SpanKind.PRODUCER):
         carrier = {}
         propagate.inject(carrier)
         async with app.state.pool.connection() as conn:
-            await conn.execute(
-                "INSERT INTO jobs(id,body,traceparent) VALUES (%s,%s,%s)",
-                (job_id, data.text, carrier.get("traceparent")),
+            insertion = await conn.execute(
+                "INSERT INTO jobs(id,body,traceparent,idempotency_key) VALUES (%s,%s,%s,%s) "
+                "ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING",
+                (job_id, data.text, carrier.get("traceparent"), idempotency_key),
             )
+            if insertion.rowcount == 0:
+                # A separate statement sees the winner's commit under READ COMMITTED.
+                existing = await (await conn.execute(
+                    "SELECT id,body FROM jobs WHERE idempotency_key=%s", (idempotency_key,),
+                )).fetchone()
+                job_id, original_text = existing
+                if original_text != data.text:
+                    raise HTTPException(409, "Idempotency key already used with different text")
     return {"id": str(job_id), "status": "pending"}
 
 

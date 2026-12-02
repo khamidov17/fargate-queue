@@ -4,9 +4,9 @@ The API and worker ship from one Dockerfile. Each environment has its own ECR re
 
 ## Connect GitHub to an environment
 
-1. Provision the staging and production Terraform stacks following the infrastructure guide. Verify the bootstrap tasks have started and reached their desired counts.
+1. Provision staging following the [infrastructure guide](../infra/README.md). Verify both staging services have reached their desired counts.
 2. In GitHub, create environments named `staging` and `production`. Under deployment branches and tags, allow `main` in staging. For production allow version tags matching `v*` and branch `main` (the manual rollback workflow runs there). Protect main and version tags with repository rulesets. Production environments can require a reviewer.
-3. After applying each stack, use its Terraform state to populate that environment's GitHub variables. Run the following from the checkout with the correct backend selected and `gh` authenticated to this repository.
+3. Populate staging's GitHub variables from its Terraform state. Run the following from the checkout with the correct backend selected and `gh` authenticated to this repository.
 
    ```bash
    ENVIRONMENT=staging
@@ -17,11 +17,13 @@ The API and worker ship from one Dockerfile. Each environment has its own ECR re
      done
    ```
 
-4. Check the environment has `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`, `ECS_CLUSTER`, `API_SERVICE`, `WORKER_SERVICE`, `API_CONTAINER`, `WORKER_CONTAINER`, and `BASE_URL`. Set each GitHub environment secret `API_TOKEN` to the same bearer token provisioned for its API in Secrets Manager. Keep the two values in sync when rotating the token. OIDC supplies short-lived AWS credentials.
+4. Check the environment has `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`, `ECS_CLUSTER`, `API_SERVICE`, `WORKER_SERVICE`, `API_CONTAINER`, `WORKER_CONTAINER`, and `BASE_URL`. Set the staging GitHub environment secret `API_TOKEN` to the same bearer token provisioned for that API in Secrets Manager. Keep the two values in sync when rotating the token. OIDC supplies short-lived AWS credentials.
+5. Enable the repository variable `CLOUD_DEPLOY_ENABLED=true` and push an authorized change to main. Wait for staging deployment, smoke checks and image artifact upload to succeed. Record that run ID and commit SHA.
+6. Check out that commit, select the production backend and bootstrap production with the staging run's image artifact as described in the infrastructure guide. Populate production's GitHub variables using the same command with `ENVIRONMENT=production` and configure its distinct `API_TOKEN` secret. Verify both production services. The tested commit can now be tagged.
 
 ## Ship and verify
  
-After configuring both environments, set the repository variable `CLOUD_DEPLOY_ENABLED` to `true`. Until then, pushes run the checks and skip the AWS deploy job.
+The repository variable `CLOUD_DEPLOY_ENABLED` controls the cloud deploy job. Unconfigured forks still run the checks.
 
 - Merge a pull request into main. **Release** runs the checks, publishes the commit-tagged staging image, and updates the two staging services. Inspect the release run and the Grafana error, latency, and backlog panels.
 - From a tested commit on main, run `git tag v1.0.0 <tested-commit>` and `git push origin v1.0.0`. Choose a new three-part numeric tag for every release. The production workflow finds a successful main-branch staging run for that exact commit, downloads its image artifact, verifies the manifest digest, and copies the manifest and layers unchanged to production ECR. The production IAM role only needs its own ECR repository. A missing, expired, or mismatched artifact blocks promotion. The artifact is retained for 30 days (subject to repository retention settings). To refresh an expired artifact, rerun the staging workflow for the original commit, allow it to complete its real staging rollout and smoke test, then rerun the production workflow. Schedule that recovery as a staging deployment because it reactivates the old revision.

@@ -41,7 +41,17 @@ TF_VAR_image_digest="sha256:$(printf '%064d' 0)" terraform -chdir=infra apply \
 export ECR_REPOSITORY="fargate-queue-$DEPLOY_ENV"
 export GITHUB_SHA="$(git rev-parse HEAD)"
 export GITHUB_OUTPUT="$(mktemp)"
-bash scripts/publish-image.sh
+if [[ "$DEPLOY_ENV" == staging ]]; then
+  bash scripts/publish-image.sh
+else
+  # Use the main Release run that successfully deployed this commit to staging.
+  : "${STAGING_RUN_ID:?Set the successful staging Release run ID}"
+  gh run view "$STAGING_RUN_ID" --json conclusion,headBranch,headSha,event,workflowName |
+    jq -e --arg sha "$GITHUB_SHA" '.conclusion=="success" and .headBranch=="main" and .headSha==$sha and .event=="push" and .workflowName=="Release"' >/dev/null || exit 1
+  image_bundle="$(mktemp -d)"
+  gh run download "$STAGING_RUN_ID" --name "staging-image-$GITHUB_SHA" --dir "$image_bundle" || exit 1
+  bash scripts/promote-image.sh import "$image_bundle" || exit 1
+fi
 export TF_VAR_image_digest="$(cut -d@ -f2 "$GITHUB_OUTPUT")"
 rm "$GITHUB_OUTPUT"
 
@@ -50,7 +60,7 @@ terraform -chdir=infra apply "$TF_DATA_DIR/deploy.tfplan"
 terraform -chdir=infra output -json github_variables
 ```
 
-Copy each output key and value into its matching GitHub environment. Verify API and worker health before enabling deployment triggers.
+Copy each output key and value into its matching GitHub environment. Set the environment secret `API_TOKEN` to the same bearer token as Secrets Manager. Set the repository variable `CLOUD_DEPLOY_ENABLED=true` after staging is ready. A successful main deployment supplies the first production image artifact. Production bootstrap also requires GitHub CLI and skopeo. Verify API and worker health before enabling deployment triggers.
 
 ```bash
 aws ecs wait services-stable --cluster "$ECR_REPOSITORY" \
@@ -65,3 +75,5 @@ Production and staging have independent databases, caches, buckets, ECR reposito
 The ALB terminates TLS and blocks the public metrics path. Tasks run in private subnets. Only the task security group can connect to RDS and Redis. Redis traffic uses TLS and security-group access control. The demo API and worker share the RDS-managed database login for startup schema initialization. The task execution role reads the RDS secret and API token. Only workers have report-write permission. Enable Grafana and test alert routing following the observability guide.
 
 To remove a disposable staging environment, archive any required exports and backups, empty all versions and delete markers from its report bucket, remove its ECR images, then review a destroy plan with the same environment and backend settings. Production RDS deletion protection must be explicitly disabled and applied before a deliberate teardown. Retain the final RDS snapshot and the separate Terraform state bucket according to your retention policy.
+
+Follow the [staging verification and teardown drill](../docs/aws-drill.md) to collect deployment evidence.

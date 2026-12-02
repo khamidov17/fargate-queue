@@ -17,6 +17,8 @@ WITH candidate AS (
     ORDER BY available_at, created_at LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 UPDATE jobs SET status=CASE WHEN attempts >= 3 THEN 'failed' ELSE 'running' END,
+    last_retry_at=CASE WHEN attempts IN (1, 2) THEN now() ELSE last_retry_at END,
+    failed_at=CASE WHEN attempts >= 3 THEN now() ELSE failed_at END,
     attempts=LEAST(attempts+1, 3), available_at=now()+interval '2 minutes'
 FROM candidate WHERE jobs.id=candidate.id RETURNING jobs.id, body, attempts, traceparent, status
 """
@@ -53,7 +55,7 @@ async def process_one(pool, archive, bucket):
             log.exception("Attempt %d failed for job %s", attempt, job_id)
             async with pool.connection() as conn:
                 await conn.execute(
-                    "UPDATE jobs SET status=%s,available_at=now()+interval '5 seconds' "
+                    "UPDATE jobs SET status=%s,failed_at=CASE WHEN attempts>=3 THEN now() ELSE NULL END,available_at=now()+interval '5 seconds' "
                     "WHERE id=%s AND attempts=%s AND status='running'",
                     ("failed" if attempt >= 3 else "pending", job_id, attempt),
                 )

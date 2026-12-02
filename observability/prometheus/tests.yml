@@ -33,3 +33,27 @@ tests:
         eval_time: 8m
         exp_samples:
           - {labels: '{alertname="QueueDepthMissing"}', value: 1}
+  - interval: 30s
+    input_series:
+      - series: 'queue_jobs_retried_15m{environment="production",instance="a"}'
+        values: '4 5+0x12'
+      - series: 'queue_jobs_retried_15m{environment="production",instance="b"}'
+        values: '4 5+0x12'
+      - series: 'queue_jobs_failed_15m{environment="production",instance="a"}'
+        values: '0 1+0x12'
+      - series: 'queue_oldest_pending_age_seconds{environment="production",instance="a"}'
+        values: '120 121+5x12'
+    promql_expr_test:
+      - expr: 'count by (alertname) (ALERTS{alertname=~"QueueWorker.*|QueueOldestPendingJob",alertstate="firing"})'
+        eval_time: 0m
+        exp_samples: []
+      - expr: 'count by (alertname) (ALERTS{alertname=~"QueueWorker.*|QueueOldestPendingJob",alertstate="firing"})'
+        eval_time: 1m
+        exp_samples:
+          - {labels: '{alertname="QueueWorkerTerminalFailure"}', value: 1}
+      - expr: 'count by (alertname) (ALERTS{alertname=~"QueueWorker.*|QueueOldestPendingJob",alertstate="firing"})'
+        eval_time: 3m
+        exp_samples:
+          - {labels: '{alertname="QueueWorkerRetries"}', value: 1}
+          - {labels: '{alertname="QueueWorkerTerminalFailure"}', value: 1}
+          - {labels: '{alertname="QueueOldestPendingJob"}', value: 1}

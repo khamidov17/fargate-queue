@@ -32,13 +32,22 @@ A successful smoke test prints the job ID. The smoke test submits text, waits fo
 
 ![Grafana showing request rate increasing as the worker drains the queue](docs/dashboard.png)
 
-The dashboard captures a separate local run. The worker drained a backlog of 24 jobs while request traffic rose to roughly 50 requests per second.
+The dashboard captures a separate local run. The worker drained a backlog of 12 jobs as traffic rose to roughly 29 requests per second. No jobs retried or exhausted their attempts during this run.
+
+## What happens when a client or worker retries?
+
+Clients can send an `Idempotency-Key` on job creation. PostgreSQL resolves concurrent submissions to one job ID. A test races 24 matching requests and verifies one database row. Reusing the key with changed text returns HTTP 409. [API contract](docs/idempotency.md)
+
+A separate drill kills a worker after it acquires a lease, waits for a replacement to finish the job, then interrupts Redis. It counts committed completions and checks the API can still serve the result from PostgreSQL. [Run the failure drill](docs/failure-drill.md)
+
+The [submit-to-completion benchmark](load/lifecycle.md) follows fresh jobs through a worker and validates their reports. This measures queue wait and processing time alongside HTTP latency.
 
 ## Operate the service
 
 | Task | Where to start |
 | --- | --- |
 | Provision staging and production with separate state, networks, databases and secrets | [Terraform bootstrap](infra/README.md) |
+| Exercise staging on AWS, verify S3 output and SNS delivery, and tear it down | [Live staging drill](docs/aws-drill.md) |
 | Deploy main to staging, promote a version tag, or roll back both ECS services | [Release and recovery](docs/releases.md) |
 | Inspect error rate, p95 response time, and queued jobs, or diagnose an alert | [Grafana and alerting](observability/README.md) |
 | Reproduce the 500-user result-polling experiment | [Performance report](load/README.md) |

@@ -71,3 +71,7 @@ output "github_variables" {
 }
 output "api_url" { value = "https://${var.hostname}" }
 output "prometheus_endpoint" { value = aws_prometheus_workspace.queue.prometheus_endpoint }
+
+output "reports_bucket" { value = aws_s3_bucket.artifacts.id }
+output "workspace_id" { value = aws_prometheus_workspace.queue.id }
+output "alerts_topic_arn" { value = aws_sns_topic.alerts.arn }
