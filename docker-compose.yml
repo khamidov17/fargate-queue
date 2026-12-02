@@ -1,0 +1,50 @@
+name: fargate-queue
+x-application: &application
+  build: .
+  image: fargate-queue:local
+  environment: &app-environment
+    DATABASE_URL: postgresql://queue:local-development@postgres:5432/queue
+    REDIS_URL: redis://redis:6379/0
+    RESULT_CACHE_ENABLED: ${RESULT_CACHE_ENABLED:-true}
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: queue
+      POSTGRES_PASSWORD: local-development
+      POSTGRES_DB: queue
+    volumes:
+      - queue-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U queue -d queue"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    <<: *application
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health/ready', timeout=3)"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+  worker:
+    <<: *application
+    command: ["python", "-m", "app.worker"]
+
+volumes:
+  queue-data:
