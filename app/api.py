@@ -1,0 +1,135 @@
+import hmac
+import json
+import os
+from contextlib import asynccontextmanager
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from opentelemetry import propagate, trace
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+from time import monotonic
+
+from .common import configure_tracing, open_pool
+
+requests = Counter("queue_http_requests_total", "API responses", ["method", "route", "status"])
+duration = Histogram("queue_http_request_duration_seconds", "API duration", ["method", "route"])
+depth = Gauge("queue_depth", "Jobs awaiting their first or next processing attempt")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    provider = configure_tracing("queue-api")
+    app.state.pool = await open_pool()
+    app.state.cache = Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379"),
+                                     socket_timeout=.25, socket_connect_timeout=.25)
+    app.state.use_cache = os.getenv("RESULT_CACHE_ENABLED", "true").lower() == "true"
+    try:
+        yield
+    finally:
+        await app.state.cache.aclose()
+        await app.state.pool.close()
+        provider.shutdown()
+
+
+app = FastAPI(title="Text analysis queue", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def measure(request, call_next):
+    path = request.url.path
+    if path == "/metrics" or path.startswith("/health/"):
+        return await call_next(request)
+    start = monotonic()
+    status = 500
+    method = request.method if request.method in ("GET", "POST") else "OTHER"
+    with trace.get_tracer(__name__).start_as_current_span(
+        "http.request", context=propagate.extract(request.headers), kind=trace.SpanKind.SERVER
+    ) as span:
+        try:
+            token = os.getenv("API_TOKEN")
+            if token and (path == "/jobs" or path.startswith("/jobs/")) and not hmac.compare_digest(
+                request.headers.get("authorization", "").encode(), ("Bearer " + token).encode()
+            ):
+                response = Response(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+            else:
+                response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            route = getattr(request.scope.get("route"), "path", "unmatched")
+            span.update_name(f"{method} {route}")
+            span.set_attribute("http.response.status_code", status)
+            requests.labels(method, route, str(status)).inc()
+            duration.labels(method, route).observe(monotonic() - start)
+
+
+class JobRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=16384)
+
+    @field_validator("text")
+    @classmethod
+    def require_content(cls, value):
+        if not value.strip() or "\x00" in value:
+            raise ValueError("Text must contain content and cannot include a null character")
+        return value
+
+
+@app.get("/health/live")
+async def live():
+    return {"status": "ok"}
+
+
+@app.get("/health/ready")
+async def ready():
+    async with app.state.pool.connection() as conn:
+        await conn.execute("SELECT 1")
+    return {"status": "ready"}
+
+
+@app.get("/metrics")
+async def metrics():
+    async with app.state.pool.connection() as conn:
+        row = await (await conn.execute("SELECT count(*) FROM jobs WHERE status='pending'")).fetchone()
+    depth.set(row[0])
+    return Response(content=generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
+
+
+@app.post("/jobs", status_code=202)
+async def submit(data: JobRequest):
+    job_id = uuid4()
+    with trace.get_tracer(__name__).start_as_current_span("job.enqueue", kind=trace.SpanKind.PRODUCER):
+        carrier = {}
+        propagate.inject(carrier)
+        async with app.state.pool.connection() as conn:
+            await conn.execute(
+                "INSERT INTO jobs(id,body,traceparent) VALUES (%s,%s,%s)",
+                (job_id, data.text, carrier.get("traceparent")),
+            )
+    return {"id": str(job_id), "status": "pending"}
+
+
+@app.get("/jobs/{job_id}")
+async def lookup(job_id: UUID):
+    key = f"jobs:v1:{job_id}"
+    if app.state.use_cache:
+        try:
+            cached = await app.state.cache.get(key)
+            if cached is not None:
+                return Response(content=cached, media_type="application/json")
+        except RedisError:
+            pass  # PostgreSQL remains authoritative during cache outages.
+    async with app.state.pool.connection() as conn:
+        row = await (await conn.execute("SELECT status,result FROM jobs WHERE id=%s", (job_id,))).fetchone()
+    if row is None:
+        raise HTTPException(404, "Job not found")
+    payload = json.dumps({"id": str(job_id), "status": row[0], "result": row[1]})
+    if app.state.use_cache and row[0] == "completed":
+        try:
+            await app.state.cache.setex(key, 300, payload)
+        except RedisError:
+            pass
+    return Response(content=payload, media_type="application/json")
