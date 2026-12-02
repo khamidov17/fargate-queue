@@ -1,0 +1,32 @@
+groups:
+  - name: queue-service
+    interval: 30s
+    rules:
+      - alert: QueueApiHighErrorRate
+        expr: (sum by (environment) (rate(queue_http_requests_total{status=~"5.."}[5m])) / sum by (environment) (rate(queue_http_requests_total[5m])) > 0.02) and on (environment) (sum by (environment) (increase(queue_http_requests_total[5m])) >= 50)
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: More than 2% of requests failed over a sustained five-minute interval
+          description: Inspect ECS API logs and database connectivity before rolling back the current task revision.
+      - alert: QueueApiHighLatency
+        expr: histogram_quantile(0.95, sum by (le, environment) (rate(queue_http_request_duration_seconds_bucket[5m]))) > 0.5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: API p95 exceeds 500 ms
+          description: Check RDS connections, query latency, and Fargate CPU before increasing task counts.
+      - alert: QueueBacklogHigh
+        expr: max by (environment) (queue_depth) > 100
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: More than 100 jobs are waiting
+          description: Inspect worker logs, running task count, and storage errors.
+      - alert: QueueDepthMissing
+        expr: absent_over_time(queue_depth[5m])
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: No queue depth samples for this workspace
+          description: Check API tasks, collector logs, remote write permissions and workspace availability.

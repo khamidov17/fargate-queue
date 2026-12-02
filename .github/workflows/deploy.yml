@@ -1,0 +1,94 @@
+name: Release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+  deploy:
+    if: vars.CLOUD_DEPLOY_ENABLED == 'true'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    environment: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
+    concurrency:
+      group: deploy-${{ github.ref_type == 'tag' && 'production' || 'staging' }}
+      cancel-in-progress: false
+    env:
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      API_SERVICE: ${{ vars.API_SERVICE }}
+      WORKER_SERVICE: ${{ vars.WORKER_SERVICE }}
+      API_CONTAINER: ${{ vars.API_CONTAINER }}
+      WORKER_CONTAINER: ${{ vars.WORKER_CONTAINER }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify version and release ancestry
+        if: github.ref_type == 'tag'
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Install image transport
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y skopeo
+          fi
+      - id: publish
+        if: github.ref_type == 'branch'
+        run: bash scripts/publish-image.sh
+      - name: Download the successful staging run's tested image
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse 'HEAD^{commit}')
+          artifact="staging-image-$sha"
+          # Only the main push workflow can be the source. Runs that skipped AWS have no image.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$artifact&per_page=100" \
+            --jq ".artifacts[] | select(.expired == false) | .workflow_run.id" > "$RUNNER_TEMP/candidates"
+          while read -r id; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" |
+              jq -e --arg sha "$sha" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .path == ".github/workflows/deploy.yml" and .conclusion == "success"' >/dev/null; then
+              gh run download "$id" --name "$artifact" --dir "$RUNNER_TEMP/tested-image"
+              exit 0
+            fi
+          done < "$RUNNER_TEMP/candidates"
+          echo "No retained successful staging release for $sha" >&2
+          exit 1
+      - id: promote
+        if: github.ref_type == 'tag'
+        run: scripts/promote-image.sh import "$RUNNER_TEMP/tested-image"
+      - name: Deploy and verify both services
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+          API_TOKEN: ${{ secrets.API_TOKEN }}
+          IMAGE: ${{ steps.promote.outputs.image || steps.publish.outputs.image }}
+        run: python scripts/release.py --image "$IMAGE"
+      - name: Export the smoke-tested staging image
+        if: github.ref_type == 'branch'
+        env:
+          IMAGE: ${{ steps.publish.outputs.image }}
+        run: scripts/promote-image.sh export "$RUNNER_TEMP/tested-image"
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'branch'
+        with:
+          name: staging-image-${{ github.sha }}
+          path: ${{ runner.temp }}/tested-image/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+          overwrite: true

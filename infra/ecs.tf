@@ -66,7 +66,7 @@ resource "aws_ecs_service" "app" {
   lifecycle { ignore_changes = [task_definition] }
 }
 output "github_variables" {
-  value = { AWS_REGION = var.region, AWS_ROLE_ARN = aws_iam_role.release.arn, ECS_CLUSTER = aws_ecs_cluster.app.name, ECR_REPOSITORY = aws_ecr_repository.app.name,
+  value = { BASE_URL = "https://${var.hostname}", AWS_REGION = var.region, AWS_ROLE_ARN = aws_iam_role.release.arn, ECS_CLUSTER = aws_ecs_cluster.app.name, ECR_REPOSITORY = aws_ecr_repository.app.name,
   API_SERVICE = aws_ecs_service.app["api"].name, WORKER_SERVICE = aws_ecs_service.app["worker"].name, API_CONTAINER = "api", WORKER_CONTAINER = "worker" }
 }
 output "api_url" { value = "https://${var.hostname}" }

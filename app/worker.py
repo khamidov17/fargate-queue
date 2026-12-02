@@ -16,8 +16,9 @@ WITH candidate AS (
     SELECT id FROM jobs WHERE status IN ('pending','running') AND available_at <= now()
     ORDER BY available_at, created_at LIMIT 1 FOR UPDATE SKIP LOCKED
 )
-UPDATE jobs SET status='running', attempts=attempts+1, available_at=now()+interval '2 minutes'
-FROM candidate WHERE jobs.id=candidate.id RETURNING jobs.id, body, attempts, traceparent
+UPDATE jobs SET status=CASE WHEN attempts >= 3 THEN 'failed' ELSE 'running' END,
+    attempts=LEAST(attempts+1, 3), available_at=now()+interval '2 minutes'
+FROM candidate WHERE jobs.id=candidate.id RETURNING jobs.id, body, attempts, traceparent, status
 """
 
 
@@ -26,7 +27,10 @@ async def process_one(pool, archive, bucket):
         row = await (await conn.execute(CLAIM)).fetchone()
     if row is None:
         return False
-    job_id, body, attempt, parent = row
+    job_id, body, attempt, parent, status = row
+    if status == "failed":
+        log.error("Job %s exhausted its final lease", job_id)
+        return True
     with trace.get_tracer(__name__).start_as_current_span(
         "job.analyze", context=propagate.extract({"traceparent": parent} if parent else {}),
         kind=trace.SpanKind.CONSUMER,
@@ -41,7 +45,7 @@ async def process_one(pool, archive, bucket):
                 )
             async with pool.connection() as conn:
                 await conn.execute(
-                    "UPDATE jobs SET result=%s,status='completed' WHERE id=%s AND attempts=%s",
+                    "UPDATE jobs SET result=%s,status='completed' WHERE id=%s AND attempts=%s AND status='running'",
                     (Jsonb(result), job_id, attempt),
                 )
         except Exception as exc:
@@ -50,7 +54,7 @@ async def process_one(pool, archive, bucket):
             async with pool.connection() as conn:
                 await conn.execute(
                     "UPDATE jobs SET status=%s,available_at=now()+interval '5 seconds' "
-                    "WHERE id=%s AND attempts=%s",
+                    "WHERE id=%s AND attempts=%s AND status='running'",
                     ("failed" if attempt >= 3 else "pending", job_id, attempt),
                 )
     return True

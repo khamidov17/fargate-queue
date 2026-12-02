@@ -17,15 +17,15 @@ The API and worker ship from one Dockerfile. Each environment has its own ECR re
      done
    ```
 
-4. Check the environment has `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`, `ECS_CLUSTER`, `API_SERVICE`, `WORKER_SERVICE`, `API_CONTAINER`, and `WORKER_CONTAINER`. OIDC supplies short-lived AWS credentials.
+4. Check the environment has `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`, `ECS_CLUSTER`, `API_SERVICE`, `WORKER_SERVICE`, `API_CONTAINER`, `WORKER_CONTAINER`, and `BASE_URL`. Set each GitHub environment secret `API_TOKEN` to the same bearer token provisioned for its API in Secrets Manager. Keep the two values in sync when rotating the token. OIDC supplies short-lived AWS credentials.
 
 ## Ship and verify
  
 After configuring both environments, set the repository variable `CLOUD_DEPLOY_ENABLED` to `true`. Until then, pushes run the checks and skip the AWS deploy job.
 
-- Merge a pull request into main. **Release** runs the checks, publishes the commit-tagged staging image, and updates the two staging services. Inspect the release run and the Grafana error, latency, and backlog panels. Run the end-to-end staging smoke test before promotion.
-- From a tested commit on main, run `git tag v1.0.0 <tested-commit>` and `git push origin v1.0.0`. Choose a new three-part numeric tag for every release. Production builds the tagged source into its own repository. The immutable image tag lets reruns reuse the environment's existing image.
-- A green deploy requires both ECS PRIMARY deployments to be on the requested revisions, have completed, and have all desired tasks running. The API's ALB health checks also gate ECS stability. Validate a representative job after release.
+- Merge a pull request into main. **Release** runs the checks, publishes the commit-tagged staging image, and updates the two staging services. Inspect the release run and the Grafana error, latency, and backlog panels.
+- From a tested commit on main, run `git tag v1.0.0 <tested-commit>` and `git push origin v1.0.0`. Choose a new three-part numeric tag for every release. The production workflow finds a successful main-branch staging run for that exact commit, downloads its image artifact, verifies the manifest digest, and copies the manifest and layers unchanged to production ECR. The production IAM role only needs its own ECR repository. A missing, expired, or mismatched artifact blocks promotion. The artifact is retained for 30 days (subject to repository retention settings). To refresh an expired artifact, rerun the staging workflow for the original commit, allow it to complete its real staging rollout and smoke test, then rerun the production workflow. Schedule that recovery as a staging deployment because it reactivates the old revision.
+- A green deploy requires both ECS PRIMARY deployments to be on the requested revisions, have completed, and have all desired tasks running. The API's ALB health checks also gate ECS stability. The release then submits an authenticated report through the public HTTPS endpoint, waits for completion, verifies its counts and reads the result again. A failed probe restores the previous revision pair and probes it again. The local Compose check additionally exercises the internal metrics route. To repeat the public probe with BASE_URL and API_TOKEN in your shell, run `python scripts/smoke.py --public`.
 - Keep schema changes compatible with the previous API and worker. ECS transitions each service independently and revisions can overlap during rollout.
 
 ## Roll back

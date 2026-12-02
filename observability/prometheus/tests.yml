@@ -1,0 +1,35 @@
+rule_files: [rules.yml]
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'queue_depth{environment="staging",instance="api-1"}'
+        values: '120+0x24'
+      - series: 'queue_depth{environment="staging",instance="api-2"}'
+        values: '120+0x24'
+      - series: 'queue_http_requests_total{environment="staging",status="500"}'
+        values: '0+6x24'
+      - series: 'queue_http_requests_total{environment="staging",status="200"}'
+        values: '0+94x24'
+      - series: 'queue_http_request_duration_seconds_bucket{environment="staging",le="0.5"}'
+        values: '0+10x24'
+      - series: 'queue_http_request_duration_seconds_bucket{environment="staging",le="1"}'
+        values: '0+100x24'
+      - series: 'queue_http_request_duration_seconds_bucket{environment="staging",le="+Inf"}'
+        values: '0+100x24'
+    promql_expr_test:
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{alertname="QueueApiHighErrorRate"}', value: 1}
+          - {labels: '{alertname="QueueApiHighLatency"}', value: 1}
+          - {labels: '{alertname="QueueBacklogHigh"}', value: 1}
+  - interval: 30s
+    input_series:
+      - series: 'queue_depth{environment="production"}'
+        values: '3+0x3'
+    promql_expr_test:
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 8m
+        exp_samples:
+          - {labels: '{alertname="QueueDepthMissing"}', value: 1}

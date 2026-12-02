@@ -1,0 +1,22 @@
+name: Benchmark
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: v1.2.3
+      - run: bash load/compare.sh "$RUNNER_TEMP/benchmark"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k6-500-vu-comparison
+          path: ${{ runner.temp }}/benchmark/*.json
+      - if: always()
+        run: docker compose down --volumes

@@ -1,0 +1,43 @@
+name: Rollback
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, production]
+        required: true
+      api_revision:
+        description: Previous API task definition ARN
+        required: true
+      worker_revision:
+        description: Previous worker task definition ARN
+        required: true
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    environment: ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - env:
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          API_SERVICE: ${{ vars.API_SERVICE }}
+          WORKER_SERVICE: ${{ vars.WORKER_SERVICE }}
+          API_CONTAINER: ${{ vars.API_CONTAINER }}
+          WORKER_CONTAINER: ${{ vars.WORKER_CONTAINER }}
+          BASE_URL: ${{ vars.BASE_URL }}
+          API_TOKEN: ${{ secrets.API_TOKEN }}
+          API_REVISION: ${{ inputs.api_revision }}
+          WORKER_REVISION: ${{ inputs.worker_revision }}
+        run: python scripts/release.py --rollback "$API_REVISION" "$WORKER_REVISION"

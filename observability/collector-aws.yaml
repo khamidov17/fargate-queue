@@ -1,0 +1,34 @@
+extensions:
+  sigv4auth:
+    region: ${env:AWS_REGION}
+    service: aps
+receivers:
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: queue-api
+          scrape_interval: 15s
+          static_configs:
+            - targets: ['127.0.0.1:8080']
+              labels:
+                environment: ${env:DEPLOYMENT_ENV}
+                instance: ${env:HOSTNAME}
+processors:
+  memory_limiter:
+    check_interval: 2s
+    limit_mib: 96
+    spike_limit_mib: 24
+  batch:
+    timeout: 5s
+exporters:
+  prometheusremotewrite:
+    endpoint: ${env:AMP_REMOTE_WRITE_ENDPOINT}
+    auth:
+      authenticator: sigv4auth
+service:
+  extensions: [sigv4auth]
+  pipelines:
+    metrics:
+      receivers: [prometheus]
+      processors: [memory_limiter, batch]
+      exporters: [prometheusremotewrite]

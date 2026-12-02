@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import json
 import os
@@ -5,6 +6,9 @@ from contextlib import asynccontextmanager
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from psycopg import Error as DatabaseError
 from opentelemetry import propagate, trace
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -35,6 +39,13 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Text analysis queue", lifespan=lifespan)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    # Parser errors may contain raw bytes or invalid Unicode. Never echo request data.
+    errors = [{"type": e["type"], "msg": e["msg"]} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 @app.middleware("http")
@@ -85,8 +96,11 @@ async def live():
 
 @app.get("/health/ready")
 async def ready():
-    async with app.state.pool.connection() as conn:
-        await conn.execute("SELECT 1")
+    try:
+        async with asyncio.timeout(2), app.state.pool.connection() as conn:
+            await conn.execute("SELECT id FROM jobs LIMIT 0")
+    except (DatabaseError, TimeoutError) as exc:
+        raise HTTPException(503, "Job database unavailable") from exc
     return {"status": "ready"}
 
 
