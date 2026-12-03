@@ -127,6 +127,7 @@ def drill(directory, stack):
     ]
     redis = start("redis", redis_args)
     conn = stack.enter_context(eventually(lambda: psycopg.connect(db_url, autocommit=True)))
+    subprocess.run([sys.executable, "-m", "app.migrate"], cwd=ROOT, env=env, check=True)
     start("api", [sys.executable, "-m", "uvicorn", "app.api:app", "--host", "127.0.0.1", "--port", str(api_port)])
     eventually(lambda: request("/health/ready"))
     # Hold the first real completion transaction open after the lease has been committed.
