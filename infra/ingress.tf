@@ -4,6 +4,10 @@ resource "aws_lb" "api" {
   subnets                    = [for subnet in aws_subnet.public : subnet.id]
   security_groups            = [aws_security_group.group["lb"].id]
   drop_invalid_header_fields = true
+  # checkov:skip=CKV_AWS_150: Deletion protection would block the staging teardown the drill depends on; production is protected by the release process and Terraform plan review.
+  # checkov:skip=CKV2_AWS_76: The known-bad-inputs (Log4j) managed rule group is in the web ACL attached when enable_waf is true.
+  # checkov:skip=CKV2_AWS_28: WAF is attached when enable_waf is true (production); staging is a disposable demo environment.
+  # checkov:skip=CKV_AWS_91: ALB access logs need an extra bucket with a regional-principal policy; request visibility comes from CloudWatch metrics, X-Ray and WAF logs in production.
 }
 resource "aws_lb_target_group" "api" {
   name                 = local.name
@@ -13,10 +17,12 @@ resource "aws_lb_target_group" "api" {
   target_type          = "ip"
   deregistration_delay = 30
   health_check {
-    path              = "/health/ready"
-    interval          = 15
-    timeout           = 5
-    healthy_threshold = 2
+    path                = "/health/ready"
+    matcher             = "200"
+    interval            = 15
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
   }
 }
 resource "aws_lb_listener" "https" {

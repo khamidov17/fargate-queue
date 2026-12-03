@@ -1,5 +1,7 @@
 # Provision an AWS environment
 
+> Nothing in this directory has been applied to a real AWS account. The offline checks below pass; [the live drill](../docs/aws-drill.md) is what remains.
+
 Run these commands from the repository root with an operator identity authorized to provision the resources. AWS charges accrue as soon as resources are created. The application uses two availability zones. Staging shares a NAT gateway and runs one API and one worker. Production uses a NAT per zone, two replicas of each service, Multi-AZ PostgreSQL and a Redis replica with automatic failover.
 
 ## Verify the configuration without an AWS account
@@ -13,7 +15,7 @@ terraform -chdir=infra validate
 terraform -chdir=infra test
 ```
 
-Initialization downloads the pinned provider using the checked-in lockfile. The two test plans use a mock AWS provider. They assert staging capacity, encrypted PostgreSQL storage and Redis TLS, plus production task redundancy, multi-AZ database settings, deletion protection and cache failover. These checks run on GitHub. A real account is needed to test IAM authorization, regional capacity, certificate ownership, network reachability, actual failover, and delivery of alert emails. [Test assertions](tests/environments.tftest.hcl) · [Staging acceptance drill](../docs/aws-drill.md)
+Initialization downloads the pinned provider using the checked-in lockfile. The test plans use mock AWS and random providers. They assert staging capacity, encrypted PostgreSQL storage and Redis TLS, production task redundancy, multi-AZ database settings, deletion protection and cache failover, the autoscaling targets and limits for both services, the ALB request-count and CPU policies, the worker QueueDepth alarms, the WAF and Grafana switches, the ALB health-check settings, and the pinned engine version with Performance Insights and log exports. These checks run on GitHub. A real account is needed to test IAM authorization, regional capacity, certificate ownership, network reachability, actual failover, and delivery of alert emails. [Test assertions](tests/environments.tftest.hcl) · [Staging acceptance drill](../docs/aws-drill.md)
 
 | Deployment decision | Implementation and AWS reference |
 | --- | --- |
@@ -27,7 +29,7 @@ Initialization downloads the pinned provider using the checked-in lockfile. The 
 ## Account prerequisites
 
 - Terraform 1.10+, AWS CLI v2, Docker, Git, jq and an AWS account in a region with two available zones.
-- A private, encrypted, versioned S3 bucket for Terraform state. Restrict access to the operator identity. Enable bucket public access blocking. Separate AWS accounts for staging and production give the strongest isolation.
+- A private, encrypted, versioned S3 bucket for Terraform state. [`bootstrap/`](bootstrap/README.md) creates one (versioning, encryption, public access block, TLS-only policy). Restrict access to the operator identity. Enable bucket public access blocking. Separate AWS accounts for staging and production give the strongest isolation.
 - A public Route 53 hosted zone and a validated ACM certificate for each API hostname in the deployment region.
 - An account-level IAM OpenID Connect provider for `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`. Set up GitHub environments named `staging` and `production`, restrict staging to main and production to version tags and the main branch used for manual rollback, then configure required reviewers according to your team's policy.
 - A distinct secret per environment containing a strong random bearer token as **plain text**. Use the default Secrets Manager encryption key. The Terraform input receives the ARN. The app reads the secret at task startup.
@@ -99,3 +101,21 @@ The ALB terminates TLS and blocks the public metrics path. Tasks run in private 
 To remove a disposable staging environment, archive any required exports and backups, empty all versions and delete markers from its report bucket, remove its ECR images, then review a destroy plan with the same environment and backend settings. Production RDS deletion protection must be explicitly disabled and applied before a deliberate teardown. Retain the final RDS snapshot and the separate Terraform state bucket according to your retention policy.
 
 Follow the [staging verification and teardown drill](../docs/aws-drill.md) to collect deployment evidence.
+
+
+## Autoscaling, edge security and observability
+
+| Concern | Resource | Notes |
+| --- | --- | --- |
+| API scaling | `aws_appautoscaling_policy.api_requests`, `api_cpu` | Target tracking on ALB requests per target (default 12,000 per minute, about 200 requests/s per 0.5 vCPU task) and 60% CPU |
+| Worker scaling | `worker_out`, `worker_in` step policies, two CloudWatch alarms | The API publishes `QueueDepth` to the `FargateQueue` namespace every 60 s. Above 100 for 2 minutes adds 1 task (2 above 500); at or below 10 for 15 minutes removes 1 |
+| Bounds | `api_min_tasks`, `api_max_tasks`, `worker_min_tasks`, `worker_max_tasks` | Set per environment in `environments/*.tfvars` |
+| CI deploys vs scaling | `ignore_changes = [task_definition, desired_count]` | The release workflow registers new revisions and never passes a count; scaling owns the count after creation |
+| WAF | `waf.tf`, `enable_waf`, `waf_rate_limit` | Common and known-bad-inputs managed rules plus a per-IP rate rule on the ALB; logs to CloudWatch with the Authorization header redacted. On in production |
+| Traces | collector sidecar on both services | OTLP on loopback, `awsxray` exporter; the task roles hold X-Ray write permissions |
+| Dashboards | `grafana.tf`, [`scripts/provision-grafana.sh`](../scripts/provision-grafana.sh) | `enable_grafana` creates an Amazon Managed Grafana workspace and its IAM role (needs IAM Identity Center). The script adds the AMP data source and imports `queue.json` |
+| Database | `storage.tf` | Pinned engine 17.5, Performance Insights, `postgresql` and `upgrade` log exports, enhanced monitoring, final snapshot and deletion protection in production |
+| Migrations | `aws_ecs_task_definition.migrate` | `python -m app.migrate` under an advisory lock. The release script runs it first and aborts the rollout if it fails |
+| DB roles | migration 0002, `aws_secretsmanager_secret.db` | `queue_api` (SELECT, INSERT) and `queue_worker` (SELECT, UPDATE); passwords generated by Terraform, stored in Secrets Manager, applied by the migration task |
+
+Scaling worker tasks down is safe because a stopped worker's lease expires and another worker retries the job.

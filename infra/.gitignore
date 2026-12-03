@@ -5,3 +5,4 @@
 *.auto.tfvars
 terraform.tfvars
 crash.log
+backend_override.tf

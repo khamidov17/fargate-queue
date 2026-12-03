@@ -6,7 +6,10 @@ resource "aws_prometheus_rule_group_namespace" "queue" {
   workspace_id = aws_prometheus_workspace.queue.id
   data         = file("${path.module}/../observability/prometheus/rules.yml")
 }
-resource "aws_sns_topic" "alerts" { name = "${local.name}-alerts" }
+resource "aws_sns_topic" "alerts" {
+  # checkov:skip=CKV_AWS_26: Amazon Managed Prometheus cannot publish to a topic encrypted with the AWS-managed SNS key.
+  name = "${local.name}-alerts"
+}
 resource "aws_sns_topic_policy" "alerts" {
   arn = aws_sns_topic.alerts.arn
   policy = jsonencode({ Version = "2012-10-17", Statement = [

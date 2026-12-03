@@ -3,6 +3,10 @@ extensions:
     region: ${env:AWS_REGION}
     service: aps
 receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4318
   prometheus:
     config:
       scrape_configs:
@@ -25,9 +29,16 @@ exporters:
     endpoint: ${env:AMP_REMOTE_WRITE_ENDPOINT}
     auth:
       authenticator: sigv4auth
+  awsxray:
+    region: ${env:AWS_REGION}
+    indexed_attributes: [job.id]
 service:
   extensions: [sigv4auth]
   pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [awsxray]
     metrics:
       receivers: [prometheus]
       processors: [memory_limiter, batch]
