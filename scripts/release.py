@@ -1,4 +1,5 @@
 """Roll both ECS services forward or restore an exact, operator-selected revision pair."""
+
 import argparse
 import json
 import os
@@ -10,8 +11,13 @@ import smoke
 
 
 def aws(*args):
-    result = subprocess.run(["aws", "--output", "json", "--no-cli-pager", "ecs", *args],
-                            check=True, capture_output=False, stdout=subprocess.PIPE, text=True)
+    result = subprocess.run(
+        ["aws", "--output", "json", "--no-cli-pager", "ecs", *args],
+        check=True,
+        capture_output=False,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
     return json.loads(result.stdout)
 
 
@@ -33,9 +39,12 @@ def verify(cluster, revisions):
             primary = next(d for d in svc["deployments"] if d["status"] == "PRIMARY")
             if primary["taskDefinition"] != arn or primary.get("rolloutState") == "FAILED":
                 raise RuntimeError(f"{name} rejected or rolled back {arn}")
-            complete &= (len(svc["deployments"]) == 1 and svc["desiredCount"] > 0
-                         and svc["runningCount"] == svc["desiredCount"]
-                         and primary.get("rolloutState") == "COMPLETED")
+            complete &= (
+                len(svc["deployments"]) == 1
+                and svc["desiredCount"] > 0
+                and svc["runningCount"] == svc["desiredCount"]
+                and primary.get("rolloutState") == "COMPLETED"
+            )
         if complete:
             return
         time.sleep(10)
@@ -44,16 +53,80 @@ def verify(cluster, revisions):
 
 def render(task, container, image):
     # Only registration inputs may be replayed from DescribeTaskDefinition.
-    fields = ("family", "taskRoleArn", "executionRoleArn", "networkMode", "containerDefinitions",
-              "volumes", "placementConstraints", "requiresCompatibilities", "cpu", "memory",
-              "pidMode", "ipcMode", "proxyConfiguration", "inferenceAccelerators",
-              "ephemeralStorage", "runtimePlatform", "enableFaultInjection")
+    fields = (
+        "family",
+        "taskRoleArn",
+        "executionRoleArn",
+        "networkMode",
+        "containerDefinitions",
+        "volumes",
+        "placementConstraints",
+        "requiresCompatibilities",
+        "cpu",
+        "memory",
+        "pidMode",
+        "ipcMode",
+        "proxyConfiguration",
+        "inferenceAccelerators",
+        "ephemeralStorage",
+        "runtimePlatform",
+        "enableFaultInjection",
+    )
     body = {k: task[k] for k in fields if k in task}
     matches = [c for c in body["containerDefinitions"] if c["name"] == container]
     if len(matches) != 1:
         raise ValueError(f"Expected exactly one container named {container}")
     matches[0]["image"] = image
     return body
+
+
+def migrate(cluster, image):
+    """Run the one-off migration task to completion; raise if it does not exit 0.
+
+    Migrations must stay backward compatible with the previous release (expand, then contract),
+    because a rollback restores old services without undoing the schema.
+    """
+    family = os.environ.get("MIGRATE_TASK_FAMILY")
+    if not family:
+        return None
+    task = aws("describe-task-definition", "--task-definition", family)["taskDefinition"]
+    arn = task["taskDefinitionArn"]
+    if image:
+        arn = aws("register-task-definition", "--cli-input-json", json.dumps(render(task, "migrate", image)))[
+            "taskDefinition"
+        ]["taskDefinitionArn"]
+    network = {
+        "awsvpcConfiguration": {
+            "subnets": os.environ["MIGRATE_SUBNETS"].split(","),
+            "securityGroups": [os.environ["MIGRATE_SECURITY_GROUP"]],
+            "assignPublicIp": "DISABLED",
+        }
+    }
+    run = aws(
+        "run-task",
+        "--cluster",
+        cluster,
+        "--launch-type",
+        "FARGATE",
+        "--task-definition",
+        arn,
+        "--network-configuration",
+        json.dumps(network),
+    )
+    if run.get("failures") or not run.get("tasks"):
+        raise RuntimeError(f"Could not start the migration task: {run.get('failures')}")
+    task_arn = run["tasks"][0]["taskArn"]
+    deadline = time.monotonic() + 900
+    while time.monotonic() < deadline:
+        described = aws("describe-tasks", "--cluster", cluster, "--tasks", task_arn)["tasks"][0]
+        if described["lastStatus"] == "STOPPED":
+            codes = [c.get("exitCode") for c in described["containers"]]
+            if codes != [0]:
+                raise RuntimeError(f"Migration task failed: {described.get('stoppedReason')} exit codes {codes}")
+            print("Migration task completed", flush=True)
+            return task_arn
+        time.sleep(10)
+    raise RuntimeError("Timed out waiting for the migration task")
 
 
 def main():
@@ -83,17 +156,26 @@ def main():
     targets = {}
     for i, name in enumerate(names):
         if args.rollback:
-            arn = aws("describe-task-definition", "--task-definition", args.rollback[i])["taskDefinition"]["taskDefinitionArn"]
+            arn = aws("describe-task-definition", "--task-definition", args.rollback[i])["taskDefinition"][
+                "taskDefinitionArn"
+            ]
             if arn.rsplit(":", 1)[0] != old[name].rsplit(":", 1)[0]:
                 raise ValueError(f"Rollback revision has wrong account, region or family for {name}")
         else:
             task = aws("describe-task-definition", "--task-definition", old[name])["taskDefinition"]
             body = render(task, containers[i], args.image)
-            arn = aws("register-task-definition", "--cli-input-json", json.dumps(body))["taskDefinition"]["taskDefinitionArn"]
+            arn = aws("register-task-definition", "--cli-input-json", json.dumps(body))["taskDefinition"][
+                "taskDefinitionArn"
+            ]
         targets[name] = arn
+
+    if args.image:
+        # The schema changes first; a failure here aborts before any service is touched.
+        migrate(cluster, args.image)
 
     def rollout(revisions):
         for service, revision in revisions.items():
+            # No --desired-count: Application Auto Scaling owns the running count.
             aws("update-service", "--cluster", cluster, "--service", service, "--task-definition", revision)
         verify(cluster, revisions)
         smoke.run(check_metrics=False)

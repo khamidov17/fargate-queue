@@ -1,7 +1,7 @@
 """Start a disposable native stack, kill a real lease owner, then interrupt Redis."""
+
 import json
 import os
-from pathlib import Path
 import shutil
 import socket
 import subprocess
@@ -10,6 +10,7 @@ import tempfile
 import time
 import urllib.request
 from contextlib import ExitStack
+from pathlib import Path
 
 import psycopg
 from redis import Redis
@@ -52,9 +53,16 @@ def drill(directory, stack):
     pg_port, redis_port, api_port = allocate_ports(3)
     db_url = f"postgresql://drill@127.0.0.1:{pg_port}/postgres"
     cache = Redis(host="127.0.0.1", port=redis_port)
-    env = dict(os.environ, DATABASE_URL=db_url, REDIS_URL=f"redis://127.0.0.1:{redis_port}",
-               RESULT_CACHE_ENABLED="true", API_TOKEN="local-drill", S3_BUCKET="",
-               OTEL_EXPORTER_OTLP_ENDPOINT="", OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="")
+    env = dict(
+        os.environ,
+        DATABASE_URL=db_url,
+        REDIS_URL=f"redis://127.0.0.1:{redis_port}",
+        RESULT_CACHE_ENABLED="true",
+        API_TOKEN="local-drill",
+        S3_BUCKET="",
+        OTEL_EXPORTER_OTLP_ENDPOINT="",
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="",
+    )
     base = f"http://127.0.0.1:{api_port}"
 
     def start(name, args):
@@ -65,22 +73,58 @@ def drill(directory, stack):
 
     def request(path, data=None):
         body = json.dumps(data).encode() if data is not None else None
-        req = urllib.request.Request(base + path, data=body, headers={
-            "Content-Type": "application/json", "Authorization": "Bearer local-drill"})
+        req = urllib.request.Request(
+            base + path, data=body, headers={"Content-Type": "application/json", "Authorization": "Bearer local-drill"}
+        )
         with urllib.request.urlopen(req, timeout=5) as res:
             return json.load(res)
 
-    bindir = Path(os.environ["PG_BINDIR"]) if "PG_BINDIR" in os.environ else Path(
-        subprocess.check_output(["pg_config", "--bindir"], text=True).strip())
-    init = [str(bindir / "initdb"), "-D", str(directory / "pg"), "-U", "drill",
-            "--auth=trust", "--no-locale", "-E", "UTF8"]
+    bindir = (
+        Path(os.environ["PG_BINDIR"])
+        if "PG_BINDIR" in os.environ
+        else Path(subprocess.check_output(["pg_config", "--bindir"], text=True).strip())
+    )
+    init = [
+        str(bindir / "initdb"),
+        "-D",
+        str(directory / "pg"),
+        "-U",
+        "drill",
+        "--auth=trust",
+        "--no-locale",
+        "-E",
+        "UTF8",
+    ]
     if "PG_SHAREDIR" in os.environ:
         init.extend(["-L", os.environ["PG_SHAREDIR"]])
     subprocess.run(init, stdout=subprocess.DEVNULL, check=True)
-    start("postgres", [str(bindir / "postgres"), "-D", str(directory / "pg"), "-p", str(pg_port),
-                       "-h", "127.0.0.1", "-c", "unix_socket_directories="])
-    redis_args = [shutil.which("redis-server") or "redis-server", "--port", str(redis_port),
-                  "--bind", "127.0.0.1", "--dir", str(directory), "--save", "", "--appendonly", "no"]
+    start(
+        "postgres",
+        [
+            str(bindir / "postgres"),
+            "-D",
+            str(directory / "pg"),
+            "-p",
+            str(pg_port),
+            "-h",
+            "127.0.0.1",
+            "-c",
+            "unix_socket_directories=",
+        ],
+    )
+    redis_args = [
+        shutil.which("redis-server") or "redis-server",
+        "--port",
+        str(redis_port),
+        "--bind",
+        "127.0.0.1",
+        "--dir",
+        str(directory),
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+    ]
     redis = start("redis", redis_args)
     conn = stack.enter_context(eventually(lambda: psycopg.connect(db_url, autocommit=True)))
     start("api", [sys.executable, "-m", "uvicorn", "app.api:app", "--host", "127.0.0.1", "--port", str(api_port)])
@@ -102,14 +146,20 @@ def drill(directory, stack):
     job = request("/jobs", {"text": "read twice read"})["id"]
     worker_args = [sys.executable, "-m", "app.worker"]
     owner = start("worker-original", worker_args)
-    eventually(lambda: conn.execute("SELECT EXISTS(SELECT FROM pg_stat_activity WHERE wait_event='advisory' AND query LIKE 'UPDATE jobs SET result=%')").fetchone()[0])
+    eventually(
+        lambda: conn.execute(
+            "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE wait_event='advisory' AND query LIKE 'UPDATE jobs SET result=%')"
+        ).fetchone()[0]
+    )
     assert conn.execute("SELECT status, attempts FROM jobs WHERE id=%s", (job,)).fetchone() == ("running", 1)
     started = time.monotonic()
     owner.kill()
     owner.wait()
     conn.execute("SELECT pg_advisory_unlock(814502)")
     start("worker-replacement", worker_args)
-    print(f"First worker killed after its committed claim for {job}; waiting for the real 120-second lease.", flush=True)
+    print(
+        f"First worker killed after its committed claim for {job}; waiting for the real 120-second lease.", flush=True
+    )
 
     def recovered():
         row = conn.execute("SELECT status, attempts FROM jobs WHERE id=%s", (job,)).fetchone()
@@ -117,8 +167,10 @@ def drill(directory, stack):
 
     eventually(recovered, timeout=160)
     elapsed = round(time.monotonic() - started, 2)
+
     def completions():
         return conn.execute("SELECT count(*) FROM drill_completions WHERE job_id=%s", (job,)).fetchone()[0]
+
     assert completions() == 1
     result = request("/jobs/" + job)
     assert result["status"] == "completed" and result["result"]["words"] == 3
@@ -133,9 +185,19 @@ def drill(directory, stack):
     assert request("/jobs/" + job) == result
     assert json.loads(cache.get(key)) == result
     assert completions() == 1
-    print(json.dumps({"job_id": job, "recovery_seconds": elapsed, "attempts": 2,
-                      "committed_completions": 1, "redis_down_read": "passed",
-                      "empty_cache_repopulated": True}, indent=2))
+    print(
+        json.dumps(
+            {
+                "job_id": job,
+                "recovery_seconds": elapsed,
+                "attempts": 2,
+                "committed_completions": 1,
+                "redis_down_read": "passed",
+                "empty_cache_repopulated": True,
+            },
+            indent=2,
+        )
+    )
 
 
 def tcp_ready(port):

@@ -1,0 +1,10 @@
+# Checks skipped globally, each with the reason. Resource-specific skips live inline next to the resource.
+skip-check:
+  # No customer-managed KMS keys: AWS-managed keys are used throughout to keep the demo cost low.
+  - CKV_AWS_136
+  # Container images are pinned by digest (not tag), which is the stricter control.
+  - CKV_AWS_51
+  # Customer-managed KMS keys add monthly cost and key policies; AWS-managed encryption is used for RDS Performance Insights, ElastiCache and S3.
+  - CKV_AWS_354
+  - CKV_AWS_191
+  - CKV_AWS_145
