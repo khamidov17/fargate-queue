@@ -1,6 +1,6 @@
 # Fargate Queue
 
-[![Release](https://github.com/khamidov17/fargate-queue/actions/workflows/deploy.yml/badge.svg)](https://github.com/khamidov17/fargate-queue/actions/workflows/deploy.yml)
+[![CI](https://github.com/khamidov17/fargate-queue/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/khamidov17/fargate-queue/actions/workflows/check.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
 ![Terraform 1.10](https://img.shields.io/badge/terraform-1.10-7B42BC)
 ![AWS: not yet deployed](https://img.shields.io/badge/AWS%20drill-pending-orange)
