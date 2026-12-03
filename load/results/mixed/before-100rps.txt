@@ -1,0 +1,53 @@
+time="2026-12-03T04:35:11Z" level=warning msg="Request Failed" error="Post \"http://api:8080/jobs\": read tcp 172.19.0.5:42360->172.19.0.4:8080: read: connection reset by peer"
+time="2026-12-03T04:35:11Z" level=warning msg="Request Failed" error="Post \"http://api:8080/jobs\": read tcp 172.19.0.5:42364->172.19.0.4:8080: read: connection reset by peer"
+time="2026-12-03T04:35:11Z" level=warning msg="Request Failed" error="Post \"http://api:8080/jobs\": read tcp 172.19.0.5:42624->172.19.0.4:8080: read: connection reset by peer"
+time="2026-12-03T04:35:11Z" level=warning msg="Request Failed" error="Post \"http://api:8080/jobs\": EOF"
+
+
+  █ THRESHOLDS 
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.62%
+
+    job_failures
+    ✗ 'rate<0.01' rate=2.37%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 2105   52.947137/s
+    checks_succeeded...: 97.62% 2055 out of 2105
+    checks_failed......: 2.37%  50 out of 2105
+
+    ✗ job completed
+      ↳  97% — ✓ 2055 / ✗ 50
+
+    CUSTOM
+    completed_jobs.........................: 2055     51.689485/s
+    job_failures...........................: 2.37%    50 out of 2105
+    poll_ms................................: avg=2.45s med=2.29s  p(90)=4.79s  p(95)=5.38s  p(99)=5.9s   max=6.13s 
+    queue_depth_sampled....................: 586      min=0          max=586     
+    queue_oldest_pending_seconds_sampled...: 6.817266 min=0          max=7.109005
+    submit_ms..............................: avg=2.04s med=1.84s  p(90)=5.67s  p(95)=6.22s  p(99)=6.62s  max=7.1s  
+    submit_to_completion_ms................: avg=9.67s med=10.06s p(90)=13.17s p(95)=13.71s p(99)=14.28s max=14.45s
+
+    HTTP
+    http_req_duration......................: avg=2.34s med=2.15s  p(90)=4.88s  p(95)=5.53s  p(99)=6.36s  max=7.1s  
+      { expected_response:true }...........: avg=2.32s med=2.15s  p(90)=4.78s  p(95)=5.45s  p(99)=6.13s  max=7.1s  
+    http_req_failed........................: 0.62%    50 out of 7981
+    http_reqs..............................: 7981     200.746367/s
+
+    EXECUTION
+    dropped_iterations.....................: 896      22.537119/s
+    iteration_duration.....................: avg=9.54s med=10.01s p(90)=13.14s p(95)=13.71s p(99)=14.29s max=14.47s
+    iterations.............................: 2118     53.274127/s
+    vus....................................: 95       min=84         max=850     
+    vus_max................................: 852      min=201        max=852     
+
+    NETWORK
+    data_received..........................: 2.2 MB   56 kB/s
+    data_sent..............................: 5.1 MB   129 kB/s
+
+
+
+time="2026-12-03T04:35:45Z" level=error msg="thresholds on metrics 'job_failures' have been crossed"

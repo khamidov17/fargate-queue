@@ -1,0 +1,1 @@
+{"text_repeat":40,"samples_per_count":3,"results":[{"workers":1,"jobs":6000,"jobs_per_second_samples":[53.8,116.1,118.9],"jobs_per_second_median":116.1},{"workers":2,"jobs":6000,"jobs_per_second_samples":[113.6,66.0,79.1],"jobs_per_second_median":79.1},{"workers":4,"jobs":6000,"jobs_per_second_samples":[129.8,437.1,220.0],"jobs_per_second_median":220.0}]}
