@@ -2,6 +2,10 @@
 !app/
 !app/*.py
 !requirements.txt
+!alembic.ini
+!migrations/
+!migrations/*.py
+!migrations/versions/*.py
 
 .terraform-data
 **/.terraform

@@ -3,16 +3,27 @@ x-application: &application
   build: .
   image: fargate-queue:local
   environment: &app-environment
-    DATABASE_URL: postgresql://queue:local-development@postgres:5432/queue
     REDIS_URL: redis://redis:6379/0
     RESULT_CACHE_ENABLED: ${RESULT_CACHE_ENABLED:-true}
   depends_on:
-    postgres:
-      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
     redis:
       condition: service_healthy
 
 services:
+  # Applies Alembic migrations (schema and the least-privilege roles) before the app starts.
+  migrate:
+    build: .
+    image: fargate-queue:local
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      DATABASE_URL: postgresql://queue:local-development@postgres:5432/queue
+      API_DB_PASSWORD: local-api-password
+      WORKER_DB_PASSWORD: local-worker-password
+    depends_on:
+      postgres:
+        condition: service_healthy
   postgres:
     image: postgres:17-alpine
     environment:
@@ -35,6 +46,10 @@ services:
       retries: 30
   api:
     <<: *application
+    environment:
+      <<: *app-environment
+      # The API connects as queue_api: it can read and insert jobs, nothing else.
+      DATABASE_URL: postgresql://queue_api:local-api-password@postgres:5432/queue
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
@@ -44,6 +59,10 @@ services:
       retries: 30
   worker:
     <<: *application
+    environment:
+      <<: *app-environment
+      DATABASE_URL: postgresql://queue_worker:local-worker-password@postgres:5432/queue
+      WORKER_BATCH_SIZE: ${WORKER_BATCH_SIZE:-10}
     command: ["python", "-m", "app.worker"]
 
 volumes:

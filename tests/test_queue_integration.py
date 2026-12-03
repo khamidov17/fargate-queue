@@ -1,15 +1,19 @@
 """Run with QUEUE_INTEGRATION=1 against a disposable PostgreSQL database."""
+
+import asyncio
 import os
 import unittest
 from uuid import uuid4
 
 from app.common import open_pool
+from app.migrate import upgrade
 from app.worker import process_one
 
 
 @unittest.skipUnless(os.getenv("QUEUE_INTEGRATION") == "1", "requires disposable PostgreSQL")
 class QueueTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        await asyncio.to_thread(upgrade)
         self.pool = await open_pool()
         self.job = uuid4()
         async with self.pool.connection() as conn:
@@ -30,8 +34,8 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
     async def test_expired_lease_is_recovered(self):
         async with self.pool.connection() as conn:
             await conn.execute(
-                "UPDATE jobs SET status='running',attempts=1,available_at=now()-interval '1 second' "
-                "WHERE id=%s", (self.job,),
+                "UPDATE jobs SET status='running',attempts=1,available_at=now()-interval '1 second' WHERE id=%s",
+                (self.job,),
             )
         self.assertTrue(await process_one(self.pool, None, None))
         async with self.pool.connection() as conn:
@@ -47,7 +51,10 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await process_one(self.pool, None, None))
         self.assertFalse(await process_one(self.pool, None, None))
         async with self.pool.connection() as conn:
-            row = await (await conn.execute(
-                "SELECT status,attempts,result FROM jobs WHERE id=%s", (self.job,),
-            )).fetchone()
+            row = await (
+                await conn.execute(
+                    "SELECT status,attempts,result FROM jobs WHERE id=%s",
+                    (self.job,),
+                )
+            ).fetchone()
         self.assertEqual(row, ("failed", 3, None))

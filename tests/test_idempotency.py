@@ -5,13 +5,15 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 
-from app.api import app, JobRequest, submit
+from app.api import JobRequest, app, submit
 from app.common import open_pool
+from app.migrate import upgrade
 
 
 @unittest.skipUnless(os.getenv("QUEUE_INTEGRATION") == "1", "requires disposable PostgreSQL")
 class IdempotencyTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        await asyncio.to_thread(upgrade)
         self.pool = await open_pool()
         app.state.pool = self.pool
         self.key = str(uuid4())
@@ -27,14 +29,17 @@ class IdempotencyTests(unittest.IsolatedAsyncioTestCase):
         responses = await asyncio.gather(*(submit(self.data, self.key) for _ in range(24)))
         self.assertTrue(all(r == responses[0] for r in responses))
         async with self.pool.connection() as conn:
-            row = await (await conn.execute("SELECT count(*) FROM jobs WHERE idempotency_key=%s", (self.key,))).fetchone()
+            row = await (
+                await conn.execute("SELECT count(*) FROM jobs WHERE idempotency_key=%s", (self.key,))
+            ).fetchone()
             self.assertEqual(row, (1,))
             await conn.execute("UPDATE jobs SET status='completed' WHERE idempotency_key=%s", (self.key,))
         self.assertEqual(await submit(self.data, self.key), responses[0])
 
     async def test_concurrent_payload_conflict(self):
         results = await asyncio.gather(
-            submit(self.data, self.key), submit(JobRequest(text="different"), self.key),
+            submit(self.data, self.key),
+            submit(JobRequest(text="different"), self.key),
             return_exceptions=True,
         )
         accepted = [r for r in results if isinstance(r, dict)]

@@ -1,0 +1,47 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+    job_failures
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 5865    194.029252/s
+    checks_succeeded...: 100.00% 5865 out of 5865
+    checks_failed......: 0.00%   0 out of 5865
+
+    ✓ job completed
+
+    CUSTOM
+    completed_jobs.........................: 5865   194.029252/s
+    job_failures...........................: 0.00%  0 out of 5865
+    poll_ms................................: avg=123.23ms med=4.74ms   p(90)=530.65ms p(95)=759.23ms p(99)=1.09s    max=1.58s
+    queue_depth_sampled....................: 0      min=0          max=47      
+    queue_oldest_pending_seconds_sampled...: 0      min=0          max=0.199475
+    submit_ms..............................: avg=83.12ms  med=3.43ms   p(90)=273.86ms p(95)=593.55ms p(99)=858.98ms max=1.01s
+    submit_to_completion_ms................: avg=462.03ms med=269ms    p(90)=1.16s    p(95)=1.43s    p(99)=1.77s    max=1.99s
+
+    HTTP
+    http_req_duration......................: avg=103.18ms med=4ms      p(90)=403.31ms p(95)=689.21ms p(99)=998.38ms max=1.58s
+      { expected_response:true }...........: avg=103.18ms med=4ms      p(90)=403.31ms p(95)=689.21ms p(99)=998.38ms max=1.58s
+    http_req_failed........................: 0.00%  0 out of 11808
+    http_reqs..............................: 11808  390.638944/s
+
+    EXECUTION
+    dropped_iterations.....................: 135    4.466146/s
+    iteration_duration.....................: avg=465.55ms med=270.23ms p(90)=1.16s    p(95)=1.43s    p(99)=1.77s    max=1.99s
+    iterations.............................: 5893   194.955564/s
+    vus....................................: 55     min=51         max=272     
+    vus_max................................: 310    min=201        max=310     
+
+    NETWORK
+    data_received..........................: 4.0 MB 132 kB/s
+    data_sent..............................: 13 MB  426 kB/s
+
+
+

@@ -1,4 +1,6 @@
 """Exercise the same PostgreSQL snapshot the API exports to every collector."""
+
+import asyncio
 import os
 import unittest
 from unittest.mock import patch
@@ -6,12 +8,14 @@ from uuid import uuid4
 
 from app.api import QUEUE_SNAPSHOT
 from app.common import open_pool
+from app.migrate import upgrade
 from app.worker import process_one
 
 
 @unittest.skipUnless(os.getenv("QUEUE_INTEGRATION") == "1", "requires disposable PostgreSQL")
 class WorkerMetricsTests(unittest.IsolatedAsyncioTestCase):
     async def test_retry_failure_and_age_windows(self):
+        await asyncio.to_thread(upgrade)
         pool = await open_pool()
         self.addAsyncCleanup(pool.close)
         job_id = uuid4()

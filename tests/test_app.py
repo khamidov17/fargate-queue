@@ -31,19 +31,33 @@ class AnalysisTests(unittest.TestCase):
 class ResponseTests(unittest.IsolatedAsyncioTestCase):
     async def test_validation_error_does_not_echo_invalid_unicode(self):
         from fastapi.exceptions import RequestValidationError
+
         from app.api import invalid_request
-        response = await invalid_request(None, RequestValidationError([{
-            "type": "string_unicode", "loc": ["body", "text"],
-            "msg": "Invalid string", "input": "\ud800",
-        }]))
+
+        response = await invalid_request(
+            None,
+            RequestValidationError(
+                [
+                    {
+                        "type": "string_unicode",
+                        "loc": ["body", "text"],
+                        "msg": "Invalid string",
+                        "input": "\ud800",
+                    }
+                ]
+            ),
+        )
         self.assertEqual(response.status_code, 422)
         self.assertIn(b"Invalid string", response.body)
 
     async def test_database_error_fails_readiness(self):
         from unittest.mock import MagicMock, patch
+
         from fastapi import HTTPException
         from psycopg import OperationalError
+
         from app.api import app, ready
+
         pool = MagicMock()
         pool.connection.side_effect = OperationalError("database offline")
         with patch.object(app.state, "pool", pool, create=True), self.assertRaises(HTTPException) as failure:

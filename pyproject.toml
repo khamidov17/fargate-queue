@@ -1,0 +1,26 @@
+[project]
+name = "fargate-queue"
+version = "0.2.0"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["migrations/script.py.mako"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "SIM", "C4", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests and local scripts assert, bind loopback and spawn trusted subprocesses by design.
+"tests/*" = ["S101", "S105", "S106", "E501", "SIM117"]
+"scripts/*" = ["S101", "S603", "S607", "S104", "S105", "S106", "S310", "E501", "SIM117", "C408"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["app", "migrations", "scripts"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
